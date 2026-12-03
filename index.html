@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#45454a">
 <title>Solar Seeds | Brochure</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -11,7 +12,7 @@ body{background:
  radial-gradient(ellipse at 50% 45%,rgba(255,255,255,.09),transparent 58%),
  repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 2px,transparent 2px 7px),
  linear-gradient(135deg,#45454a,#77736f 48%,#3f4145)}
-.app{height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;padding:14px 10px calc(10px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none}
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(12px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));user-select:none;-webkit-user-select:none}
 .title{font-weight:800;letter-spacing:2px;font-size:13px;text-align:center}
 .title span{font-weight:400;color:#ddd;letter-spacing:1px;margin-left:6px}
 .stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
@@ -39,16 +40,26 @@ body{background:
 .counter{font-size:13px;font-variant-numeric:tabular-nums;color:#f0eaf0}
 .hint{margin:6px 0 0;font-size:11px;color:#d5d0d5;transition:opacity .6s}
 .hint.gone{opacity:0}
+.zoom{flex:0 0 auto;transform-origin:50% 50%}
+.zoom.smooth{transition:transform .22s ease}
+.zoomed .stage{overflow:hidden}
+.zoomed .leaf{will-change:auto}
+.row{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px}
+.zbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.zbtn[aria-pressed=true]{background:rgba(255,255,255,.32)}
+.zbtn svg{width:20px;height:20px}
+@media (pointer:coarse){.scrub{height:36px}.scrub::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}.scrub::-moz-range-thumb{width:22px;height:22px}}
+@media (max-height:520px){.title,.hint{display:none}.foot{display:flex;align-items:center;gap:10px;padding-top:4px}.scrub{margin:0;flex:1}.row{min-height:0}.zbtn{position:static;transform:none;width:36px;height:36px}}
 </style>
 </head>
 <body>
-<div class="app">
+<div class="app" id="app">
  <div class="title">SOLAR SEEDS<span>Seed growers since 1997</span></div>
- <div class="stage" id="stage"><div class="book" id="book"></div></div>
+ <div class="stage" id="stage"><div class="zoom" id="zoom"><div class="book" id="book"></div></div></div>
  <div class="foot">
   <input class="scrub" id="scrub" type="range" min="0" max="36" step="1" value="0" aria-label="Go to page">
-  <div class="counter" id="counter"></div>
-  <p class="hint" id="hint">Swipe the page to turn it, or use the slider to jump</p>
+  <div class="row"><div class="counter" id="counter"></div><button class="zbtn" id="zbtn" type="button" aria-label="Zoom in" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M11 8.5v5M8.5 11h5"/></svg></button></div>
+  <p class="hint" id="hint">Swipe to turn pages &middot; pinch or tap the magnifier to zoom</p>
  </div>
 </div>
 <script>
@@ -60,9 +71,9 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
 
 function measure(){
- const sg=innerWidth<800||innerWidth<innerHeight*1.1;
+ const sg=innerWidth<innerHeight*1.1||(innerWidth<800&&innerHeight>520);
  const aw=stage.clientWidth,ah=stage.clientHeight-28;
- const w=Math.floor(Math.max(180,Math.min(sg?aw-8:(aw-8)/2,ah,sg?900:640)));
+ const w=Math.floor(Math.max(180,Math.min(sg?aw-4:(aw-8)/2,ah,sg?900:640)));
  return{single:sg,W:w};
 }
 function face(cls,n){
@@ -135,6 +146,7 @@ function animateTo(i,target,kind,dur,cb,silent){
 }
 function go(dir){
  if(anim)return;
+ if(Z.k>1)setZoom(1,0,0);
  if(dir>0&&s<N-1)animateTo(s,1,'io');
  else if(dir<0&&s>0)animateTo(s-1,0,'io');
 }
@@ -146,18 +158,57 @@ function setState(n){
 function jumpTo(target){
  target=Math.max(0,Math.min(N-1,target));
  if(anim||target===s){label();return}
+ if(Z.k>1)setZoom(1,0,0);
  const fwd=target>s;
  if(Math.abs(target-s)>1)setState(fwd?target-1:target+1);
  animateTo(fwd?target-1:target,fwd?1:0,'io');
 }
 
+/* zoom: pinch, magnifier button, double-tap to reset */
+const zoomEl=$('zoom'),app=$('app'),zbtn=$('zbtn'),ptrs=new Map(),Z={k:1,x:0,y:0};
+let pinch=null,pan=null,lastTap=0;
+function applyZoom(){zoomEl.style.transform=Z.k>1.001||Z.x||Z.y?`translate(${Z.x}px,${Z.y}px) scale(${Z.k})`:''}
+function setZoom(k,x,y,smooth){
+ Z.k=k;Z.x=x;Z.y=y;zoomEl.classList.toggle('smooth',!!smooth);applyZoom();
+ const on=k>1.001;app.classList.toggle('zoomed',on);
+ zbtn.setAttribute('aria-pressed',on);zbtn.setAttribute('aria-label',on?'Zoom out':'Zoom in');
+}
+function clampPan(){
+ const mx=Math.max(0,(book.offsetWidth*Z.k-stage.clientWidth)/2),my=Math.max(0,(book.offsetHeight*Z.k-stage.clientHeight)/2);
+ Z.x=Math.max(-mx,Math.min(mx,Z.x));Z.y=Math.max(-my,Math.min(my,Z.y));
+}
+function pts2(){const[a,b]=[...ptrs.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2,my:(a.y+b.y)/2}}
+function startPinch(){
+ if(drag){if(drag.dir)animateTo(drag.i,drag.dir>0?0:1,'out',0,null,true);drag=null}
+ pan=null;zoomEl.classList.remove('smooth');
+ const r=zoomEl.getBoundingClientRect(),c=pts2(),cx=r.left+r.width/2-Z.x,cy=r.top+r.height/2-Z.y;
+ pinch={d:c.d,k:Z.k,cx,cy,px:(c.mx-cx-Z.x)/Z.k,py:(c.my-cy-Z.y)/Z.k};
+}
+function movePinch(){
+ if(ptrs.size<2)return;
+ const c=pts2(),k=Math.max(1,Math.min(3,pinch.k*c.d/pinch.d));
+ Z.k=k;Z.x=c.mx-pinch.cx-pinch.px*k;Z.y=c.my-pinch.cy-pinch.py*k;clampPan();applyZoom();
+ app.classList.toggle('zoomed',k>1.001);
+}
+zbtn.addEventListener('click',()=>setZoom(Z.k>1.001?1:2,0,0,true));
+
 /* drag / swipe */
 stage.addEventListener('pointerdown',e=>{
  if(anim||(e.pointerType==='mouse'&&e.button!==0))return;
+ ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===2){stage.setPointerCapture(e.pointerId);startPinch();return}
+ if(ptrs.size>2)return;
+ if(Z.k>1){stage.setPointerCapture(e.pointerId);pan={id:e.pointerId,x:e.clientX,y:e.clientY,zx:Z.x,zy:Z.y,moved:false};return}
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,dir:0,i:-1,dead:false,x0:0,pts:[]};
  stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove',e=>{
+ if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinch){movePinch();return}
+ if(pan&&e.pointerId===pan.id){
+  const px=e.clientX-pan.x,py=e.clientY-pan.y;
+  if(Math.abs(px)+Math.abs(py)>8)pan.moved=true;
+  Z.x=pan.zx+px;Z.y=pan.zy+py;clampPan();applyZoom();return}
  const d=drag;if(!d||e.pointerId!==d.id||d.dead)return;
  const dx=e.clientX-d.x,dy=e.clientY-d.y;
  if(!d.dir){
@@ -194,8 +245,26 @@ function release(e,cancelled){
  else target=leaves[d.i].t>=.5?1:0;
  animateTo(d.i,target,'out',0,null,!(fwd?target===1:target===0));
 }
-stage.addEventListener('pointerup',e=>release(e,false));
-stage.addEventListener('pointercancel',e=>release(e,true));
+function up(e,c){
+ ptrs.delete(e.pointerId);
+ if(pinch){
+  if(ptrs.size<2){
+   pinch=null;
+   if(Z.k<1.05)setZoom(1,0,0,true);
+   else if(ptrs.size===1){const[id,p]=[...ptrs][0];pan={id,x:p.x,y:p.y,zx:Z.x,zy:Z.y,moved:true}}
+  }
+  return;
+ }
+ if(pan&&e.pointerId===pan.id){
+  const tap=!pan.moved&&!c,now=performance.now();
+  pan=null;
+  if(tap){if(now-lastTap<320)setZoom(1,0,0,true);lastTap=now}
+  return;
+ }
+ release(e,c);
+}
+stage.addEventListener('pointerup',e=>up(e,false));
+stage.addEventListener('pointercancel',e=>up(e,true));
 
 document.addEventListener('keydown',e=>{
  if(e.target===scrub)return;
@@ -261,7 +330,7 @@ function relayout(){
  const m=measure();
  if(m.single===single&&m.W===W)return;
  if(m.single!==single&&W)s=m.single?2*s:Math.ceil(s/2);
- gen++;anim=false;mov=-1;drag=null;
+ gen++;anim=false;mov=-1;drag=null;pinch=pan=null;ptrs.clear();setZoom(1,0,0);
  build(m);
 }
 addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,120)});
