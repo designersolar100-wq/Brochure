@@ -41,8 +41,40 @@ body{background:
 .counter{font-size:13px;font-variant-numeric:tabular-nums;color:#f0eaf0}
 .hint{margin:6px 0 0;font-size:11px;color:#d5d0d5;transition:opacity .6s}
 .hint.gone{opacity:0}
-.zoom{flex:0 0 auto;transform-origin:50% 50%}
-.zoom.smooth{transition:transform .38s cubic-bezier(0.22, 1, 0.36, 1)}
+.zoom{
+ flex:0 0 auto;
+ transform-origin:50% 50%;
+ will-change:transform;
+ transform:translate3d(0,0,0);
+ backface-visibility:hidden;
+ -webkit-backface-visibility:hidden;
+}
+
+.zoom.smooth{
+ transition:transform .55s cubic-bezier(.22,1,.36,1);
+}
+
+.book,
+.leaf,
+.strip,
+.face{
+ transform-style:preserve-3d;
+ backface-visibility:hidden;
+ -webkit-backface-visibility:hidden;
+}
+
+.zoomed .book{
+ will-change:transform;
+}
+
+.face,
+.face img{
+ image-rendering:auto;
+}
+
+.face img{
+ transform:translateZ(0);
+}
 .zoomed .stage{overflow:hidden}
 .zoomed .leaf{will-change:auto}
 .row{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px}
@@ -71,6 +103,8 @@ const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
+let introCancelled=false;
+
 
 function measure(){
  // Two-page spread on every screen, including phones
@@ -114,9 +148,9 @@ function curl(L){
  L.curl=true;L.el.style.transform='';
  const w=W/NS,t=L.t;
  const turn=180*t;
- const bend=CURL*Math.sin(Math.PI*t);
+ const bend=(CURL*1.35)*Math.sin(Math.PI*t);
  const wave=Math.sin(Math.PI*t);
- const lift=18*wave*wave;
+ const lift=30*wave*wave;
  let x=0,z=0;
  for(let k=0;k<NS;k++){
   const q=k/(NS-1);
@@ -178,7 +212,11 @@ function setScrub(st){
 function label(){counter.textContent=stateText(s);setScrub(s)}
 function load(){
  for(let i=Math.max(0,s-3);i<=Math.min(N-1,s+4);i++)
-  leaves[i].el.querySelectorAll('.face[data-src]').forEach(f=>{f.style.backgroundImage=`url(${f.dataset.src})`;f.removeAttribute('data-src')});
+  leaves[i].el.querySelectorAll('.face[data-src]').forEach(f=>{
+    f.style.backgroundImage=`url("${f.dataset.src}")`;
+    f.style.backgroundSize=`${W}px ${W}px`;
+    f.removeAttribute('data-src');
+  });
 }
 function animateTo(i,target,kind,dur,cb,silent){
  const g=gen,L=leaves[i],from=L.t;mov=i;anim=true;
@@ -219,7 +257,14 @@ function jumpTo(target){
 /* zoom: pinch, magnifier button, double-tap to reset */
 const zoomEl=$('zoom'),app=$('app'),zin=$('zin'),zout=$('zout'),ptrs=new Map(),Z={k:1,x:0,y:0};
 let pinch=null,pan=null,lastTap=0;
-function applyZoom(){zoomEl.style.transform=Z.k>1.001||Z.x||Z.y?`translate(${Z.x}px,${Z.y}px) scale(${Z.k})`:''}
+function applyZoom(){
+
+ zoomEl.style.transform=
+  (Z.k>1.001||Z.x||Z.y)
+   ? `translate3d(${Z.x}px,${Z.y}px,0) scale3d(${Z.k},${Z.k},1)`
+   : 'translate3d(0,0,0)';
+
+}
 function setZoom(k,x,y,smooth){
  Z.k=k;Z.x=x;Z.y=y;zoomEl.classList.toggle('smooth',!!smooth);applyZoom();
  const on=k>1.001;app.classList.toggle('zoomed',on);
@@ -402,7 +447,33 @@ addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,120)});
 addEventListener('orientationchange',()=>{clearTimeout(rt);rt=setTimeout(relayout,250)});
 
 /* ---------- intro swipe demo (shows users they can swipe) ---------- */
-function playIntroDemo(){
+function cancelIntro(){
+
+ introCancelled=true;
+
+ gen++;
+ anim=false;
+ mov=-1;
+
+ if(leaves[0]){
+  leaves[0].t=0;
+  paint();
+ }
+
+}
+
+['pointerdown','touchstart','wheel','keydown'].forEach(ev=>{
+
+ document.addEventListener(
+  ev,
+  cancelIntro,
+  {
+   passive:true,
+   once:true
+  }
+ );
+
+});{
   if(RM || s !== 0 || N < 2) return;
 
   const peel = (amount, dur, next) => {
