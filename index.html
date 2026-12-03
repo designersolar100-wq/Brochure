@@ -73,11 +73,13 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
 
 function measure(){
- // Prefer dual-page view whenever there is enough width
- const sg = innerWidth < 520;
- const aw=stage.clientWidth,ah=stage.clientHeight-28;
- const w=Math.floor(Math.max(180,Math.min(sg?aw-4:(aw-8)/2,ah,sg?900:640)));
- return{single:sg,W:w};
+ // Two-page spread on every screen, including phones
+ const sg = false;
+ const aw = stage.clientWidth;
+ const ah = stage.clientHeight - 28;
+ const maxW = (aw - 8) / 2;
+ const w = Math.floor(Math.max(90, Math.min(maxW, ah, 720)));
+ return { single: sg, W: w };
 }
 function mkStrips(el,f,b){
  const out=[],w=W/NS;
