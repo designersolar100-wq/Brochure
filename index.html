@@ -45,11 +45,12 @@ body{background:
 .zoomed .stage{overflow:hidden}
 .zoomed .leaf{will-change:auto}
 .row{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px}
-.zbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
-.zbtn[aria-pressed=true]{background:rgba(255,255,255,.32)}
+.zgroup{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;gap:6px}
+.zbtn:disabled{opacity:.35;cursor:default}
+.zbtn{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
 .zbtn svg{width:20px;height:20px}
 @media (pointer:coarse){.scrub{height:36px}.scrub::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}.scrub::-moz-range-thumb{width:22px;height:22px}}
-@media (max-height:520px){.title,.hint{display:none}.foot{display:flex;align-items:center;gap:10px;padding-top:4px}.scrub{margin:0;flex:1}.row{min-height:0}.zbtn{position:static;transform:none;width:36px;height:36px}}
+@media (max-height:520px){.title,.hint{display:none}.foot{display:flex;align-items:center;gap:10px;padding-top:4px}.scrub{margin:0;flex:1}.row{min-height:0}.zgroup{position:static;transform:none}.zbtn{width:36px;height:36px}}
 </style>
 </head>
 <body>
@@ -58,8 +59,8 @@ body{background:
  <div class="stage" id="stage"><div class="zoom" id="zoom"><div class="book" id="book"></div></div></div>
  <div class="foot">
   <input class="scrub" id="scrub" type="range" min="0" max="36" step="1" value="0" aria-label="Go to page">
-  <div class="row"><div class="counter" id="counter"></div><button class="zbtn" id="zbtn" type="button" aria-label="Zoom in" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M11 8.5v5M8.5 11h5"/></svg></button></div>
-  <p class="hint" id="hint">Swipe to turn pages &middot; pinch or tap the magnifier to zoom</p>
+  <div class="row"><div class="counter" id="counter"></div><div class="zgroup"><button class="zbtn" id="zout" type="button" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M8.5 11h5"/></svg></button><button class="zbtn" id="zin" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M11 8.5v5M8.5 11h5"/></svg></button></div></div>
+  <p class="hint" id="hint">Swipe to turn pages &middot; pinch or use + / &minus; to zoom</p>
  </div>
 </div>
 <script>
@@ -165,13 +166,13 @@ function jumpTo(target){
 }
 
 /* zoom: pinch, magnifier button, double-tap to reset */
-const zoomEl=$('zoom'),app=$('app'),zbtn=$('zbtn'),ptrs=new Map(),Z={k:1,x:0,y:0};
+const zoomEl=$('zoom'),app=$('app'),zin=$('zin'),zout=$('zout'),ptrs=new Map(),Z={k:1,x:0,y:0};
 let pinch=null,pan=null,lastTap=0;
 function applyZoom(){zoomEl.style.transform=Z.k>1.001||Z.x||Z.y?`translate(${Z.x}px,${Z.y}px) scale(${Z.k})`:''}
 function setZoom(k,x,y,smooth){
  Z.k=k;Z.x=x;Z.y=y;zoomEl.classList.toggle('smooth',!!smooth);applyZoom();
  const on=k>1.001;app.classList.toggle('zoomed',on);
- zbtn.setAttribute('aria-pressed',on);zbtn.setAttribute('aria-label',on?'Zoom out':'Zoom in');
+ zout.disabled=!on;zin.disabled=k>=2.999;
 }
 function clampPan(){
  const mx=Math.max(0,(book.offsetWidth*Z.k-stage.clientWidth)/2),my=Math.max(0,(book.offsetHeight*Z.k-stage.clientHeight)/2);
@@ -190,7 +191,17 @@ function movePinch(){
  Z.k=k;Z.x=c.mx-pinch.cx-pinch.px*k;Z.y=c.my-pinch.cy-pinch.py*k;clampPan();applyZoom();
  app.classList.toggle('zoomed',k>1.001);
 }
-zbtn.addEventListener('click',()=>setZoom(Z.k>1.001?1:2,0,0,true));
+function zoomTo(k2,mx,my,smooth){
+ k2=Math.max(1,Math.min(3,k2));
+ if(k2<1.02){setZoom(1,0,0,smooth);return}
+ let x=Z.x*k2/Z.k,y=Z.y*k2/Z.k;
+ if(mx!=null){const r=zoomEl.getBoundingClientRect(),cx=r.left+r.width/2-Z.x,cy=r.top+r.height/2-Z.y;
+  x=mx-cx-(mx-cx-Z.x)/Z.k*k2;y=my-cy-(my-cy-Z.y)/Z.k*k2}
+ setZoom(k2,x,y,smooth);clampPan();applyZoom();
+}
+zin.addEventListener('click',()=>zoomTo(Z.k+.5,null,null,true));
+zout.addEventListener('click',()=>zoomTo(Z.k-.5,null,null,true));
+stage.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTo(Z.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY)},{passive:false});
 
 /* drag / swipe */
 stage.addEventListener('pointerdown',e=>{
@@ -270,6 +281,9 @@ document.addEventListener('keydown',e=>{
  if(e.target===scrub)return;
  if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();go(1)}
  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(-1)}
+ else if(e.key==='+'||e.key==='=')zoomTo(Z.k+.5,null,null,true);
+ else if(e.key==='-')zoomTo(Z.k-.5,null,null,true);
+ else if(e.key==='0')zoomTo(1,null,null,true);
  else if(e.key==='Home')jumpTo(0);
  else if(e.key==='End')jumpTo(N-1);
 });
