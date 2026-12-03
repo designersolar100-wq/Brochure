@@ -65,7 +65,7 @@ body{background:
  </div>
 </div>
 <script>
-const TOTAL=37,NS=12,CURL=26;
+const TOTAL=37,NS=40,CURL=22;
 const src=n=>`pages/page-${String(n).padStart(2,'0')}.webp`;
 const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
@@ -95,13 +95,24 @@ function mkStrips(el,f,b){
 /* real-paper turn: the leaf is cut into strips that bend as it lifts */
 function curl(L){
  L.curl=true;L.el.style.transform='';
- const w=W/NS,t=L.t,th=180*t,amp=CURL*Math.sin(Math.PI*t);
+ const w=W/NS,t=L.t;
+ const turn=180*t;
+ const bend=CURL*Math.sin(Math.PI*t);
+ const wave=Math.sin(Math.PI*t);
+ const lift=18*wave*wave;
  let x=0,z=0;
  for(let k=0;k<NS;k++){
-  const q=k/(NS-1),a=th+amp*q*q,r=a*Math.PI/180,st=L.strips[k].style;
-  st.transform=`translate3d(${(x-k*w).toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${-a.toFixed(2)}deg)`;
-  st.setProperty('--sh',Math.min(.55,.5*Math.pow(Math.sin(r),2)).toFixed(3));
-  x+=w*Math.cos(r);z+=w*Math.sin(r);
+  const q=k/(NS-1);
+  const smooth=q*q*(3-2*q);
+  const silk=Math.sin(Math.PI*q)*wave;
+  const ripple=Math.sin(q*Math.PI*2.2)*wave*2.2;
+  const a=turn+bend*(smooth*0.58+silk*0.42)+ripple;
+  const r=a*Math.PI/180;
+  const st=L.strips[k].style;
+  st.transform=`translate3d(${(x-k*w).toFixed(3)}px,${(Math.sin(Math.PI*q)*lift).toFixed(3)}px,${z.toFixed(3)}px) rotateY(${-a.toFixed(3)}deg)`;
+  st.setProperty('--sh',Math.min(.28,.04+.24*Math.pow(Math.sin(r),2)).toFixed(3));
+  x+=w*Math.cos(r);
+  z+=w*Math.sin(r);
  }
 }
 function flat(L){L.curl=false;for(const st of L.strips){st.style.transform='';st.style.removeProperty('--sh')}}
@@ -154,9 +165,9 @@ function load(){
 function animateTo(i,target,kind,dur,cb,silent){
  const g=gen,L=leaves[i],from=L.t;mov=i;anim=true;
  const dist=Math.abs(target-from);
- const d=dur||(RM?1:(kind==='out'?420+420*dist:620+400*dist));
+ const d=dur||(RM?1:(kind==='out'?360+160*dist:420+180*dist));
  if(!silent)flipSound(d);
- const ease=kind==='out'?(p=>1-Math.pow(1-p,3)):(p=>-(Math.cos(Math.PI*p)-1)/2);
+ const ease=p=>{const x=Math.max(0,Math.min(1,p));return x*x*x*(x*(x*6-15)+10)};
  const t0=performance.now();
  const step=now=>{
   if(g!==gen)return;
