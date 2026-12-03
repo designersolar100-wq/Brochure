@@ -103,7 +103,7 @@ const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
-let introCancelled=false;
+let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
 
 
 function measure(){
@@ -446,7 +446,6 @@ function relayout(){
 addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,120)});
 addEventListener('orientationchange',()=>{clearTimeout(rt);rt=setTimeout(relayout,250)});
 
-/* ---------- intro swipe demo (shows users they can swipe) ---------- */
 function cancelIntro(){
 
  introCancelled=true;
@@ -462,6 +461,69 @@ function cancelIntro(){
 
 }
 
+['pointerdown','touchstart','wheel','keydown'].forEach(ev=>{
+ document.addEventListener(ev,cancelIntro,{
+  passive:true,
+  once:true
+ });
+});
+
+function playIntroDemo(){
+
+ if(RM || s!==0 || N<2) return;
+
+ const peel=(amount,dur,next)=>{
+
+  if(introCancelled) return;
+
+  animateTo(
+   0,
+   amount,
+   'out',
+   dur,
+   ()=>{
+
+    if(introCancelled) return;
+
+    animateTo(
+     0,
+     0,
+     'out',
+     Math.round(dur*0.9),
+     ()=>{
+      if(!introCancelled && next) next();
+     },
+     true
+    );
+
+   },
+   true
+  );
+
+ };
+
+ setTimeout(()=>{
+
+  if(introCancelled) return;
+
+  peel(
+   0.35,
+   900,
+   ()=>{
+    setTimeout(()=>{
+     if(!introCancelled){
+      peel(0.22,650);
+     }
+    },300);
+   }
+  );
+
+ },800);
+
+}
+
+build(measure());
+playIntroDemo();
 ['pointerdown','touchstart','wheel','keydown'].forEach(ev=>{
 
  document.addEventListener(
