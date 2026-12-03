@@ -42,7 +42,7 @@ body{background:
 .hint{margin:6px 0 0;font-size:11px;color:#d5d0d5;transition:opacity .6s}
 .hint.gone{opacity:0}
 .zoom{flex:0 0 auto;transform-origin:50% 50%}
-.zoom.smooth{transition:transform .22s ease}
+.zoom.smooth{transition:transform .38s cubic-bezier(0.22, 1, 0.36, 1)}
 .zoomed .stage{overflow:hidden}
 .zoomed .leaf{will-change:auto}
 .row{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px}
@@ -79,10 +79,10 @@ function measure(){
  return{single:sg,W:w};
 }
 function mkStrips(el,f,b){
- const out=[],w=W/NS;
+ const out=[],ow=W%NS,w=Math.floor(W/NS);
  for(let k=0;k<NS;k++){
-  const ow=k<NS-1?.6:0,st=document.createElement('div');
-  st.className='strip';st.style.left=k*w+'px';st.style.width=(w+ow)+'px';
+  const st=document.createElement('div');st.className='strip';
+  st.style.width=(k===NS-1?w+ow:w)+'px';st.style.left=(k*w)+'px';
   const fr=document.createElement('div'),bk=document.createElement('div');
   fr.className='face front';bk.className='face back';
   if(f){fr.dataset.src=src(f);fr.style.backgroundPosition=-k*w+'px 0'}
@@ -180,7 +180,7 @@ function animateTo(i,target,kind,dur,cb,silent){
 }
 function go(dir){
  if(anim)return;
- if(Z.k>1)setZoom(1,0,0);
+ if(Z.k>1)setZoom(1,0,0,true);
  if(dir>0&&s<N-1)animateTo(s,1,'io');
  else if(dir<0&&s>0)animateTo(s-1,0,'io');
 }
@@ -192,7 +192,7 @@ function setState(n){
 function jumpTo(target){
  target=Math.max(0,Math.min(N-1,target));
  if(anim||target===s){label();return}
- if(Z.k>1)setZoom(1,0,0);
+ if(Z.k>1)setZoom(1,0,0,true);
  const fwd=target>s;
  if(Math.abs(target-s)>1)setState(fwd?target-1:target+1);
  animateTo(fwd?target-1:target,fwd?1:0,'io');
@@ -234,7 +234,7 @@ function zoomTo(k2,mx,my,smooth){
 }
 zin.addEventListener('click',()=>zoomTo(Z.k+.5,null,null,true));
 zout.addEventListener('click',()=>zoomTo(Z.k-.5,null,null,true));
-stage.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTo(Z.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY)},{passive:false});
+stage.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTo(Z.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY,false)},{passive:false});
 
 /* drag / swipe */
 stage.addEventListener('pointerdown',e=>{
@@ -382,7 +382,27 @@ function relayout(){
 }
 addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,120)});
 addEventListener('orientationchange',()=>{clearTimeout(rt);rt=setTimeout(relayout,250)});
+
+/* ---------- intro swipe demo (shows users they can swipe) ---------- */
+function playIntroDemo(){
+  if(RM || s !== 0 || N < 2) return;   // respect reduced-motion preference
+
+  const peel = (amount, dur, next) => {
+    animateTo(0, amount, 'out', dur, () => {
+      animateTo(0, 0, 'out', Math.round(dur * 0.85), next, true);
+    }, true);
+  };
+
+  // wait so the cover is visible first, then do two gentle peels
+  setTimeout(() => {
+    peel(0.30, 750, () => {
+      setTimeout(() => peel(0.18, 520, null), 220);
+    });
+  }, 850);
+}
+
 build(measure());
+playIntroDemo();
 </script>
 </body>
 </html>
