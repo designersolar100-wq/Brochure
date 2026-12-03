@@ -103,7 +103,7 @@ const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
-let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
+let introCancelled=false;
 
 
 function measure(){
@@ -520,35 +520,6 @@ function playIntroDemo(){
 
  },800);
 
-}
-
-build(measure());
-playIntroDemo();
-['pointerdown','touchstart','wheel','keydown'].forEach(ev=>{
-
- document.addEventListener(
-  ev,
-  cancelIntro,
-  {
-   passive:true,
-   once:true
-  }
- );
-
-});{
-  if(RM || s !== 0 || N < 2) return;
-
-  const peel = (amount, dur, next) => {
-    animateTo(0, amount, 'out', dur, () => {
-      animateTo(0, 0, 'out', Math.round(dur * 0.85), next, true);
-    }, true);
-  };
-
-  setTimeout(() => {
-    peel(0.30, 750, () => {
-      setTimeout(() => peel(0.18, 520, null), 220);
-    });
-  }, 850);
 }
 
 build(measure());
