@@ -73,22 +73,37 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let single=false,W=0,N=0,leaves=[],shadow,s=0,mov=-1,anim=false,drag=null,gen=0;
 
 function measure(){
- const sg=innerWidth<innerHeight*1.1||(innerWidth<800&&innerHeight>520);
+ // Prefer dual-page view whenever there is enough width
+ const sg = innerWidth < 520;
  const aw=stage.clientWidth,ah=stage.clientHeight-28;
  const w=Math.floor(Math.max(180,Math.min(sg?aw-4:(aw-8)/2,ah,sg?900:640)));
  return{single:sg,W:w};
 }
 function mkStrips(el,f,b){
  const out=[],w=W/NS;
+ // Stronger overlap hides the vertical seam lines during the curl
+ const OVERLAP = 2.2;
  for(let k=0;k<NS;k++){
-  const ow=k<NS-1?.6:0,st=document.createElement('div');
-  st.className='strip';st.style.left=k*w+'px';st.style.width=(w+ow)+'px';
-  const fr=document.createElement('div'),bk=document.createElement('div');
-  fr.className='face front';bk.className='face back';
-  if(f){fr.dataset.src=src(f);fr.style.backgroundPosition=-k*w+'px 0'}
-  if(b){bk.dataset.src=src(b);bk.style.backgroundPosition=-(W-(k+1)*w-ow)+'px 0'}
-  if(f)fr.setAttribute('aria-label','Page '+f);
-  st.append(fr,bk);el.appendChild(st);out.push(st);
+  const ow = k < NS-1 ? OVERLAP : 0;
+  const st = document.createElement('div');
+  st.className = 'strip';
+  st.style.left  = (k * w) + 'px';
+  st.style.width = (w + ow) + 'px';
+  const fr = document.createElement('div'), bk = document.createElement('div');
+  fr.className = 'face front';
+  bk.className = 'face back';
+  if(f){
+    fr.dataset.src = src(f);
+    fr.style.backgroundPosition = (-k * w) + 'px 0';
+  }
+  if(b){
+    bk.dataset.src = src(b);
+    bk.style.backgroundPosition = (-(W - (k+1)*w - ow)) + 'px 0';
+  }
+  if(f) fr.setAttribute('aria-label','Page '+f);
+  st.append(fr,bk);
+  el.appendChild(st);
+  out.push(st);
  }
  return out;
 }
@@ -138,7 +153,8 @@ function paint(){
   const L=leaves[i],e=L.el.style;
   if(i===mov){curl(L)}else{if(L.curl)flat(L);e.transform=`rotateY(${-180*L.t}deg)`}
   e.zIndex=i===mov?999:(L.t>=.5?i+1:N-i);
-  const vis=i===mov||(i>=s-2&&i<=s+2&&!(single&&i<s));
+  // Keep more leaves visible so both pages of the spread are solid
+  const vis=i===mov||(i>=s-3&&i<=s+3);
   e.visibility=vis?'visible':'hidden';
  }
  if(!single){
@@ -385,7 +401,7 @@ addEventListener('orientationchange',()=>{clearTimeout(rt);rt=setTimeout(relayou
 
 /* ---------- intro swipe demo (shows users they can swipe) ---------- */
 function playIntroDemo(){
-  if(RM || s !== 0 || N < 2) return;   // respect reduced-motion preference
+  if(RM || s !== 0 || N < 2) return;
 
   const peel = (amount, dur, next) => {
     animateTo(0, amount, 'out', dur, () => {
@@ -393,7 +409,6 @@ function playIntroDemo(){
     }, true);
   };
 
-  // wait so the cover is visible first, then do two gentle peels
   setTimeout(() => {
     peel(0.30, 750, () => {
       setTimeout(() => peel(0.18, 520, null), 220);
