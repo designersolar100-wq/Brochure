@@ -21,13 +21,14 @@ body{background:
 .shadow{position:absolute;bottom:-16px;height:28px;background:radial-gradient(ellipse at center,rgba(0,0,0,.5),transparent 70%);filter:blur(6px);z-index:-1;pointer-events:none}
 .leaf{position:absolute;top:0;left:50%;width:var(--w);height:100%;transform-origin:left center;transform-style:preserve-3d;will-change:transform}
 .single .leaf{left:0}
-.face{position:absolute;inset:0;background:#fff;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.strip{position:absolute;top:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d}
+.face{position:absolute;inset:0;background:#fff 0 0/var(--w) var(--w) no-repeat;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .face.back{transform:rotateY(180deg)}
 .single .face.back{background:#eee8e0}
 .face img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
 .face::before,.face::after{content:"";position:absolute;inset:0;pointer-events:none}
-.face.front::before{background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0) 9%)}
-.face.back::before{background:linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0) 9%)}
+.strip:first-child .face.front::before{background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0))}
+.strip:first-child .face.back::before{background:linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0))}
 .face::after{background:#000;opacity:var(--sh,0)}
 .foot{width:100%;max-width:560px;text-align:center;padding-top:10px}
 .scrub{-webkit-appearance:none;appearance:none;display:block;width:100%;height:26px;margin:0 0 4px;background:transparent;cursor:pointer;--p:0%}
@@ -64,7 +65,7 @@ body{background:
  </div>
 </div>
 <script>
-const TOTAL=37;
+const TOTAL=37,NS=12,CURL=26;
 const src=n=>`pages/page-${String(n).padStart(2,'0')}.webp`;
 const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
@@ -77,11 +78,33 @@ function measure(){
  const w=Math.floor(Math.max(180,Math.min(sg?aw-4:(aw-8)/2,ah,sg?900:640)));
  return{single:sg,W:w};
 }
-function face(cls,n){
- const f=document.createElement('div');f.className='face '+cls;
- if(n){const im=document.createElement('img');im.dataset.src=src(n);im.alt='Page '+n;im.draggable=false;im.decoding='async';f.appendChild(im)}
- return f;
+function mkStrips(el,f,b){
+ const out=[],w=W/NS;
+ for(let k=0;k<NS;k++){
+  const ow=k<NS-1?.6:0,st=document.createElement('div');
+  st.className='strip';st.style.left=k*w+'px';st.style.width=(w+ow)+'px';
+  const fr=document.createElement('div'),bk=document.createElement('div');
+  fr.className='face front';bk.className='face back';
+  if(f){fr.dataset.src=src(f);fr.style.backgroundPosition=-k*w+'px 0'}
+  if(b){bk.dataset.src=src(b);bk.style.backgroundPosition=-(W-(k+1)*w-ow)+'px 0'}
+  if(f)fr.setAttribute('aria-label','Page '+f);
+  st.append(fr,bk);el.appendChild(st);out.push(st);
+ }
+ return out;
 }
+/* real-paper turn: the leaf is cut into strips that bend as it lifts */
+function curl(L){
+ L.curl=true;L.el.style.transform='';
+ const w=W/NS,t=L.t,th=180*t,amp=CURL*Math.sin(Math.PI*t);
+ let x=0,z=0;
+ for(let k=0;k<NS;k++){
+  const q=k/(NS-1),a=th+amp*q*q,r=a*Math.PI/180,st=L.strips[k].style;
+  st.transform=`translate3d(${(x-k*w).toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${-a.toFixed(2)}deg)`;
+  st.setProperty('--sh',Math.min(.55,.5*Math.pow(Math.sin(r),2)).toFixed(3));
+  x+=w*Math.cos(r);z+=w*Math.sin(r);
+ }
+}
+function flat(L){L.curl=false;for(const st of L.strips){st.style.transform='';st.style.removeProperty('--sh')}}
 function build(m){
  single=m.single;W=m.W;
  book.innerHTML='';book.className='book'+(single?' single':'');
@@ -94,17 +117,16 @@ function build(m){
  for(let i=0;i<N;i++){
   const f=single?i+1:2*i+1,b=single?0:2*i+2;
   const el=document.createElement('div');el.className='leaf';
-  el.append(face('front',f),face('back',b>0&&b<=TOTAL?b:0));
-  book.appendChild(el);leaves.push({el,t:i<s?1:0});
+  const strips=mkStrips(el,f,b>0&&b<=TOTAL?b:0);
+  book.appendChild(el);leaves.push({el,t:i<s?1:0,strips,curl:false});
  }
  paint();label();load();
 }
 function paint(){
  for(let i=0;i<N;i++){
   const L=leaves[i],e=L.el.style;
-  e.transform=`rotateY(${-180*L.t}deg)`;
+  if(i===mov){curl(L)}else{if(L.curl)flat(L);e.transform=`rotateY(${-180*L.t}deg)`}
   e.zIndex=i===mov?999:(L.t>=.5?i+1:N-i);
-  e.setProperty('--sh',(Math.sin(Math.PI*L.t)*.42).toFixed(3));
   const vis=i===mov||(i>=s-2&&i<=s+2&&!(single&&i<s));
   e.visibility=vis?'visible':'hidden';
  }
@@ -127,14 +149,14 @@ function setScrub(st){
 function label(){counter.textContent=stateText(s);setScrub(s)}
 function load(){
  for(let i=Math.max(0,s-3);i<=Math.min(N-1,s+4);i++)
-  leaves[i].el.querySelectorAll('img[data-src]').forEach(im=>{im.src=im.dataset.src;im.removeAttribute('data-src')});
+  leaves[i].el.querySelectorAll('.face[data-src]').forEach(f=>{f.style.backgroundImage=`url(${f.dataset.src})`;f.removeAttribute('data-src')});
 }
 function animateTo(i,target,kind,dur,cb,silent){
  const g=gen,L=leaves[i],from=L.t;mov=i;anim=true;
  const dist=Math.abs(target-from);
- const d=dur||(RM?1:(kind==='out'?300+340*dist:420+320*dist));
+ const d=dur||(RM?1:(kind==='out'?420+420*dist:620+400*dist));
  if(!silent)flipSound(d);
- const ease=kind==='out'?(p=>1-Math.pow(1-p,3)):(p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2);
+ const ease=kind==='out'?(p=>1-Math.pow(1-p,3)):(p=>-(Math.cos(Math.PI*p)-1)/2);
  const t0=performance.now();
  const step=now=>{
   if(g!==gen)return;
