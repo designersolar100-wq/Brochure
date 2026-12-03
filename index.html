@@ -79,10 +79,10 @@ function measure(){
  return{single:sg,W:w};
 }
 function mkStrips(el,f,b){
- const out=[],ow=W%NS,w=Math.floor(W/NS);
+ const out=[],w=W/NS;
  for(let k=0;k<NS;k++){
-  const st=document.createElement('div');st.className='strip';
-  st.style.width=(k===NS-1?w+ow:w)+'px';st.style.left=(k*w)+'px';
+  const ow=k<NS-1?.6:0,st=document.createElement('div');
+  st.className='strip';st.style.left=k*w+'px';st.style.width=(w+ow)+'px';
   const fr=document.createElement('div'),bk=document.createElement('div');
   fr.className='face front';bk.className='face back';
   if(f){fr.dataset.src=src(f);fr.style.backgroundPosition=-k*w+'px 0'}
