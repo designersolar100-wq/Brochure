@@ -223,7 +223,7 @@ function paint(){
  }
  if(!single){
   const F=mov>=0?mov+leaves[mov].t:s,k=Math.min(1,Math.max(0,F)),x0=W*(1-k);
-  book.style.transform=`translateX(${-W/2*(1-k)}px)`;
+book.style.transform=`translateX(${-W/2*(1-k)}px)`;
   shadow.style.left=x0+'px';shadow.style.width=(2*W-x0)+'px';
  }else{
   shadow.style.left='0';shadow.style.width=W+'px';
