@@ -46,9 +46,10 @@ body{background:
 .zoom{
  flex:0 0 auto;
  transform-origin:50% 50%;
+ transition: none;
 }
 .zoom.smooth{
- transition:transform .55s cubic-bezier(.22,1,.36,1);
+ transition: transform .7s cubic-bezier(.16, 1, .3, 1);
 }
 
 /* backface-visibility is ONLY on .face (not on leaf/strip), otherwise turned pages vanish on mobile */
@@ -279,7 +280,14 @@ function applyZoom(){
   : '';
 }
 function setZoom(k,x,y,smooth){
- Z.k=k;Z.x=x;Z.y=y;zoomEl.classList.toggle('smooth',!!smooth);applyZoom();
+ // force a reflow so the transition always restarts cleanly
+ if(smooth){
+  zoomEl.classList.remove('smooth');
+  void zoomEl.offsetWidth;
+ }
+ Z.k=k;Z.x=x;Z.y=y;
+ zoomEl.classList.toggle('smooth',!!smooth);
+ applyZoom();
  const on=k>1.001;app.classList.toggle('zoomed',on);
  zout.disabled=!on;zin.disabled=k>=2.999;
 }
@@ -308,8 +316,8 @@ function zoomTo(k2,mx,my,smooth){
   x=mx-cx-(mx-cx-Z.x)/Z.k*k2;y=my-cy-(my-cy-Z.y)/Z.k*k2}
  setZoom(k2,x,y,smooth);clampPan();applyZoom();
 }
-zin.addEventListener('click',()=>zoomTo(Z.k+.5,null,null,true));
-zout.addEventListener('click',()=>zoomTo(Z.k-.5,null,null,true));
+zin.addEventListener('click',()=>zoomTo(Math.min(3, Z.k + 0.45), null, null, true));
+zout.addEventListener('click',()=>zoomTo(Math.max(1, Z.k - 0.45), null, null, true));
 stage.addEventListener('wheel',e=>{
  e.preventDefault();
  if(!e.ctrlKey&&!e.metaKey)return; /* plain mouse wheel: do nothing */
@@ -409,35 +417,83 @@ scrub.addEventListener('input',()=>{
 });
 scrub.addEventListener('change',()=>{jumpTo(+scrub.value);scrub.blur()});
 
-/* page-turn sound: plays page-flip.mp3 (must sit next to this HTML file) */
-let ac,flipBuf=null,flipRaw=null;
-fetch('page-flip.mp3').then(r=>r.arrayBuffer()).then(b=>{flipRaw=b;decodeFlip()}).catch(()=>{});
-function decodeFlip(){
- if(!ac||!flipRaw||flipBuf)return;
- const raw=flipRaw;flipRaw=null;
- ac.decodeAudioData(raw,b=>{flipBuf=b},()=>{});
-}
+/* page-turn sound: synthesized paper-flip (no external file needed) */
+let ac = null;
 function unlock(){
- const C=window.AudioContext||window.webkitAudioContext;
- if(!C)return;
+ const C = window.AudioContext || window.webkitAudioContext;
+ if(!C) return;
  if(!ac){
-  ac=new C();
-  const b=ac.createBuffer(1,1,22050),o=ac.createBufferSource();
-  o.buffer=b;o.connect(ac.destination);o.start(0);
-  decodeFlip();
+  ac = new C();
+  // unlock on iOS / strict browsers
+  const b = ac.createBuffer(1, 1, 22050);
+  const o = ac.createBufferSource();
+  o.buffer = b;
+  o.connect(ac.destination);
+  o.start(0);
  }
- if(ac.state!=='running')ac.resume();
+ if(ac.state !== 'running') ac.resume();
 }
-['pointerdown','pointerup','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true}));
-function flipSound(){
- if(!ac||!flipBuf)return;
- if(ac.state==='suspended')ac.resume();
- const src=ac.createBufferSource(),g=ac.createGain();
- src.buffer=flipBuf;
- src.playbackRate.value=.95+Math.random()*.1;
- g.gain.value=.9;
- src.connect(g);g.connect(ac.destination);
- src.start();
+['pointerdown','pointerup','keydown'].forEach(ev =>
+  document.addEventListener(ev, unlock, {capture:true})
+);
+
+function flipSound(dur){
+ if(!ac) return;
+ if(ac.state === 'suspended') ac.resume();
+
+ const now = ac.currentTime;
+ const rate = 0.92 + Math.random() * 0.16;
+ const len = Math.max(0.18, Math.min(0.55, (dur || 420) / 1000 * 0.55));
+
+ // soft noise burst (paper texture)
+ const noiseLen = Math.ceil(ac.sampleRate * len);
+ const noiseBuf = ac.createBuffer(1, noiseLen, ac.sampleRate);
+ const data = noiseBuf.getChannelData(0);
+ for(let i = 0; i < noiseLen; i++){
+  const t = i / noiseLen;
+  // decay envelope + slight crackle
+  const env = Math.pow(1 - t, 1.8) * (0.55 + 0.45 * Math.random());
+  data[i] = (Math.random() * 2 - 1) * env;
+ }
+ const noise = ac.createBufferSource();
+ noise.buffer = noiseBuf;
+ noise.playbackRate.value = rate;
+
+ const noiseFilter = ac.createBiquadFilter();
+ noiseFilter.type = 'bandpass';
+ noiseFilter.frequency.value = 1400 + Math.random() * 800;
+ noiseFilter.Q.value = 0.9;
+
+ const noiseGain = ac.createGain();
+ noiseGain.gain.setValueAtTime(0.22, now);
+ noiseGain.gain.exponentialRampToValueAtTime(0.001, now + len);
+
+ noise.connect(noiseFilter);
+ noiseFilter.connect(noiseGain);
+ noiseGain.connect(ac.destination);
+ noise.start(now);
+ noise.stop(now + len + 0.02);
+
+ // short low "whoosh / flap"
+ const osc = ac.createOscillator();
+ osc.type = 'triangle';
+ osc.frequency.setValueAtTime(180 + Math.random() * 40, now);
+ osc.frequency.exponentialRampToValueAtTime(55, now + len * 0.7);
+
+ const oscFilter = ac.createBiquadFilter();
+ oscFilter.type = 'lowpass';
+ oscFilter.frequency.value = 420;
+
+ const oscGain = ac.createGain();
+ oscGain.gain.setValueAtTime(0.0001, now);
+ oscGain.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+ oscGain.gain.exponentialRampToValueAtTime(0.001, now + len * 0.85);
+
+ osc.connect(oscFilter);
+ oscFilter.connect(oscGain);
+ oscGain.connect(ac.destination);
+ osc.start(now);
+ osc.stop(now + len);
 }
 
 /* responsive */
