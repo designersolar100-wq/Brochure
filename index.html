@@ -42,14 +42,20 @@ body{background:
 .hint{margin:6px 0 0;font-size:11px;color:#d5d0d5;transition:opacity .6s}
 .hint.gone{opacity:0}
 
-/* zoom wrapper: no will-change / 3D hints, so the browser re-renders pages sharply when zoomed */
+/* zoom wrapper — promote to its own layer for smooth pinch/pan on mobile */
 .zoom{
  flex:0 0 auto;
  transform-origin:50% 50%;
  transition: none;
+ transform: translateZ(0);
+ -webkit-backface-visibility: hidden;
+ backface-visibility: hidden;
 }
 .zoom.smooth{
- transition: transform .7s cubic-bezier(.16, 1, .3, 1);
+ transition: transform .55s cubic-bezier(.16, 1, .3, 1);
+}
+.zoom.zooming{
+ will-change: transform;
 }
 
 /* backface-visibility is ONLY on .face (not on leaf/strip), otherwise turned pages vanish on mobile */
@@ -65,7 +71,9 @@ body{background:
 }
 
 .zoomed .stage{overflow:hidden}
+/* drop per-leaf will-change while zoomed — the outer .zoom layer is enough */
 .zoomed .leaf{will-change:auto}
+.zoomed .strip{will-change:auto}
 .row{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px}
 .zgroup{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;gap:6px}
 .zbtn:disabled{opacity:.35;cursor:default}
@@ -114,7 +122,10 @@ body{background:
  </div>
 </div>
 <script>
-const TOTAL=37,NS=40,CURL=22;
+const TOTAL=37,CURL=22;
+/* Fewer strips on coarse pointers (phones) keeps pinch-zoom fluid */
+const IS_COARSE = matchMedia('(pointer:coarse)').matches;
+const NS = IS_COARSE ? 22 : 40;
 const src = n => `Pages/page-${String(n).padStart(2, '0')}.webp`;
 const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
@@ -273,23 +284,31 @@ function jumpTo(target){
 
 /* zoom: pinch, magnifier button, double-tap to reset */
 const zoomEl=$('zoom'),app=$('app'),zin=$('zin'),zout=$('zout'),ptrs=new Map(),Z={k:1,x:0,y:0};
-let pinch=null,pan=null,lastTap=0;
+let pinch=null,pan=null,lastTap=0,zoomRaf=0;
 function applyZoom(){
+ // translate3d keeps the layer on the GPU during continuous pinch/pan
  zoomEl.style.transform=(Z.k>1.001||Z.x||Z.y)
-  ? `translate(${Z.x}px,${Z.y}px) scale(${Z.k})`
+  ? `translate3d(${Z.x}px,${Z.y}px,0) scale(${Z.k})`
   : '';
 }
 function setZoom(k,x,y,smooth){
  // force a reflow so the transition always restarts cleanly
  if(smooth){
-  zoomEl.classList.remove('smooth');
+  zoomEl.classList.remove('smooth','zooming');
   void zoomEl.offsetWidth;
  }
  Z.k=k;Z.x=x;Z.y=y;
  zoomEl.classList.toggle('smooth',!!smooth);
+ if(!smooth) zoomEl.classList.add('zooming');
  applyZoom();
  const on=k>1.001;app.classList.toggle('zoomed',on);
  zout.disabled=!on;zin.disabled=k>=2.999;
+ if(smooth){
+  // drop will-change after the animated settle so memory stays low
+  const clear=()=>{zoomEl.classList.remove('zooming');zoomEl.removeEventListener('transitionend',clear)};
+  zoomEl.addEventListener('transitionend',clear,{once:true});
+  setTimeout(clear,700);
+ }
 }
 function clampPan(){
  const mx=Math.max(0,(book.offsetWidth*Z.k-stage.clientWidth)/2),my=Math.max(0,(book.offsetHeight*Z.k-stage.clientHeight)/2);
@@ -298,15 +317,21 @@ function clampPan(){
 function pts2(){const[a,b]=[...ptrs.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2,my:(a.y+b.y)/2}}
 function startPinch(){
  if(drag){if(drag.dir)animateTo(drag.i,drag.dir>0?0:1,'out',0,null,true);drag=null}
- pan=null;zoomEl.classList.remove('smooth');
+ pan=null;zoomEl.classList.remove('smooth');zoomEl.classList.add('zooming');
  const r=zoomEl.getBoundingClientRect(),c=pts2(),cx=r.left+r.width/2-Z.x,cy=r.top+r.height/2-Z.y;
  pinch={d:c.d,k:Z.k,cx,cy,px:(c.mx-cx-Z.x)/Z.k,py:(c.my-cy-Z.y)/Z.k};
 }
 function movePinch(){
  if(ptrs.size<2)return;
- const c=pts2(),k=Math.max(1,Math.min(3,pinch.k*c.d/pinch.d));
- Z.k=k;Z.x=c.mx-pinch.cx-pinch.px*k;Z.y=c.my-pinch.cy-pinch.py*k;clampPan();applyZoom();
- app.classList.toggle('zoomed',k>1.001);
+ // coalesce pointermove spam into one paint per frame
+ if(zoomRaf) return;
+ zoomRaf=requestAnimationFrame(()=>{
+  zoomRaf=0;
+  if(!pinch||ptrs.size<2)return;
+  const c=pts2(),k=Math.max(1,Math.min(3,pinch.k*c.d/pinch.d));
+  Z.k=k;Z.x=c.mx-pinch.cx-pinch.px*k;Z.y=c.my-pinch.cy-pinch.py*k;clampPan();applyZoom();
+  app.classList.toggle('zoomed',k>1.001);
+ });
 }
 function zoomTo(k2,mx,my,smooth){
  k2=Math.max(1,Math.min(3,k2));
@@ -335,7 +360,12 @@ stage.addEventListener('pointerdown',e=>{
  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(ptrs.size===2){stage.setPointerCapture(e.pointerId);startPinch();return}
  if(ptrs.size>2)return;
- if(Z.k>1){stage.setPointerCapture(e.pointerId);pan={id:e.pointerId,x:e.clientX,y:e.clientY,zx:Z.x,zy:Z.y,moved:false};return}
+ if(Z.k>1){
+  stage.setPointerCapture(e.pointerId);
+  zoomEl.classList.add('zooming');
+  pan={id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,zx:Z.x,zy:Z.y,moved:false};
+  return;
+ }
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,dir:0,i:-1,dead:false,x0:0,pts:[]};
  stage.setPointerCapture(e.pointerId);
 });
@@ -345,7 +375,17 @@ stage.addEventListener('pointermove',e=>{
  if(pan&&e.pointerId===pan.id){
   const px=e.clientX-pan.x,py=e.clientY-pan.y;
   if(Math.abs(px)+Math.abs(py)>8)pan.moved=true;
-  Z.x=pan.zx+px;Z.y=pan.zy+py;clampPan();applyZoom();return}
+  pan.lx=e.clientX;pan.ly=e.clientY; // latest sample for rAF
+  // rAF-throttle pan the same way as pinch
+  if(zoomRaf) return;
+  zoomRaf=requestAnimationFrame(()=>{
+   zoomRaf=0;
+   if(!pan) return;
+   Z.x=pan.zx+(pan.lx-pan.x);Z.y=pan.zy+(pan.ly-pan.y);
+   clampPan();applyZoom();
+  });
+  return;
+ }
  const d=drag;if(!d||e.pointerId!==d.id||d.dead)return;
  const dx=e.clientX-d.x,dy=e.clientY-d.y;
  if(!d.dir){
@@ -387,14 +427,22 @@ function up(e,c){
  if(pinch){
   if(ptrs.size<2){
    pinch=null;
+   if(zoomRaf){cancelAnimationFrame(zoomRaf);zoomRaf=0}
    if(Z.k<1.05)setZoom(1,0,0,true);
-   else if(ptrs.size===1){const[id,p]=[...ptrs][0];pan={id,x:p.x,y:p.y,zx:Z.x,zy:Z.y,moved:true}}
+   else{
+    // keep layer promoted briefly after pinch ends, then drop will-change
+    zoomEl.classList.add('zooming');
+    setTimeout(()=>zoomEl.classList.remove('zooming'),400);
+    if(ptrs.size===1){const[id,p]=[...ptrs][0];pan={id,x:p.x,y:p.y,lx:p.x,ly:p.y,zx:Z.x,zy:Z.y,moved:true}}
+   }
   }
   return;
  }
  if(pan&&e.pointerId===pan.id){
   const tap=!pan.moved&&!c,now=performance.now();
   pan=null;
+  if(zoomRaf){cancelAnimationFrame(zoomRaf);zoomRaf=0}
+  zoomEl.classList.remove('zooming');
   if(tap){if(now-lastTap<320)setZoom(1,0,0,true);lastTap=now}
   return;
  }
