@@ -110,7 +110,7 @@ body{background:
  <div class="foot">
   <input class="scrub" id="scrub" type="range" min="0" max="36" step="1" value="0" aria-label="Go to page">
   <div class="row"><div class="counter" id="counter"></div><div class="zgroup"><button class="zbtn" id="zout" type="button" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M8.5 11h5"/></svg></button><button class="zbtn" id="zin" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M11 8.5v5M8.5 11h5"/></svg></button></div></div>
-  <p class="hint" id="hint">Swipe to turn pages &middot; pinch or use + / &minus; to zoom</p>
+  <p class="hint" id="hint">Swipe to turn pages &middot; scroll, pinch or use + / &minus; to zoom</p>
  </div>
 </div>
 <script>
@@ -318,10 +318,15 @@ function zoomTo(k2,mx,my,smooth){
 }
 zin.addEventListener('click',()=>zoomTo(Math.min(3, Z.k + 0.45), null, null, true));
 zout.addEventListener('click',()=>zoomTo(Math.max(1, Z.k - 0.45), null, null, true));
+/* mouse wheel = zoom (centred on the cursor); trackpad pinch (Ctrl+wheel) too */
 stage.addEventListener('wheel',e=>{
  e.preventDefault();
- if(!e.ctrlKey&&!e.metaKey)return; /* plain mouse wheel: do nothing */
- zoomTo(Z.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY,false);
+ if(drag||pinch)return;
+ let dy=e.deltaY;
+ if(e.deltaMode===1)dy*=33;else if(e.deltaMode===2)dy*=300;
+ dy=Math.max(-240,Math.min(240,dy));
+ const speed=(e.ctrlKey||e.metaKey)?.01:.0022;
+ zoomTo(Z.k*Math.exp(-dy*speed),e.clientX,e.clientY,false);
 },{passive:false});
 
 /* drag / swipe */
