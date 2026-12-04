@@ -247,7 +247,7 @@ function animateTo(i,target,kind,dur,cb,silent){
   const p=Math.min(1,(now-t0)/d);
   L.t=from+(target-from)*ease(p);paint();
   if(p<1)requestAnimationFrame(step);
-  else{L.t=target;s=target?i+1:i;mov=-1;anim=false;paint();label();load();hint.classList.add('gone');if(cb)cb()}
+  else{L.t=target;s=target>=.5?i+1:i;mov=-1;anim=false;paint();label();load();hint.classList.add('gone');if(cb)cb()}
  };
  requestAnimationFrame(step);
 }
@@ -513,19 +513,19 @@ function relayout(){
 addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,120)});
 addEventListener('orientationchange',()=>{clearTimeout(rt);rt=setTimeout(relayout,250)});
 
+let introRunning=false;
 function cancelIntro(){
-
  introCancelled=true;
-
+ if(!introRunning)return;       // intro already finished: touch nothing
+ introRunning=false;
  gen++;
  anim=false;
  mov=-1;
-
  if(leaves[0]){
   leaves[0].t=0;
-  paint();
+  s=0;                          // back to the cover, never page 2-3
+  paint();label();load();
  }
-
 }
 
 ['pointerdown','touchstart','keydown'].forEach(ev=>{
@@ -538,6 +538,7 @@ function cancelIntro(){
 function playIntroDemo(){
 
  if(RM || s!==0 || N<2) return;
+ introRunning=true;
 
  const peel=(amount,dur,next)=>{
 
@@ -558,7 +559,8 @@ function playIntroDemo(){
      'out',
      Math.round(dur*0.9),
      ()=>{
-      if(!introCancelled && next) next();
+      if(introCancelled)return;
+      if(next)next();else introRunning=false;
      },
      true
     );
