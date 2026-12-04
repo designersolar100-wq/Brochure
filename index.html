@@ -471,28 +471,29 @@ scrub.addEventListener('input',()=>{
 scrub.addEventListener('change',()=>{jumpTo(+scrub.value);scrub.blur()});
 
 /* page-turn sound: real paper-flip sample */
-const flipAudio = new Audio('page-flip.mp3');
+const flipAudio = new Audio('page-flip.mp3');  // ← change filename if needed
 flipAudio.preload = 'auto';
 flipAudio.volume = 0.7;
-// unlock / prime on first user gesture (required on iOS)
+
+// unlock / prime on first user gesture (needed on iOS)
 function unlockAudio(){
- flipAudio.play().then(()=>{ flipAudio.pause(); flipAudio.currentTime = 0; }).catch(()=>{});
- document.removeEventListener('pointerdown', unlockAudio, true);
- document.removeEventListener('keydown', unlockAudio, true);
+  flipAudio.play().then(()=>{ flipAudio.pause(); flipAudio.currentTime = 0; }).catch(()=>{});
+  document.removeEventListener('pointerdown', unlockAudio, true);
+  document.removeEventListener('keydown', unlockAudio, true);
 }
 document.addEventListener('pointerdown', unlockAudio, {capture:true, once:true});
 document.addEventListener('keydown', unlockAudio, {capture:true, once:true});
 
 function flipSound(dur){
- // slight random pitch so repeated flips don't sound identical
- const rate = 0.92 + Math.random() * 0.16;
- try{
-  flipAudio.pause();
-  flipAudio.currentTime = 0;
-  flipAudio.playbackRate = rate;
-  const p = flipAudio.play();
-  if(p && p.catch) p.catch(()=>{});
- }catch(e){}
+  // slight random pitch so repeated flips don't sound identical
+  const rate = 0.92 + Math.random() * 0.16;
+  try{
+    flipAudio.pause();
+    flipAudio.currentTime = 0;
+    flipAudio.playbackRate = rate;
+    const p = flipAudio.play();
+    if(p && p.catch) p.catch(()=>{});
+  }catch(e){}
 }
 
 /* responsive */
