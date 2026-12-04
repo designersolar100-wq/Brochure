@@ -126,7 +126,7 @@ body{background:
 </div>
 <script>
 const TOTAL=37,NS=40,CURL=22;
-const src=n=>`pages/page-${String(n).padStart(2,'0')}.webp`;
+const src = n => `Pages/page-${String(n).padStart(2, '0')}.webp`;
 const $=id=>document.getElementById(id);
 const stage=$('stage'),book=$('book'),counter=$('counter'),scrub=$('scrub'),hint=$('hint');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
