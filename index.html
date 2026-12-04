@@ -310,7 +310,11 @@ function zoomTo(k2,mx,my,smooth){
 }
 zin.addEventListener('click',()=>zoomTo(Z.k+.5,null,null,true));
 zout.addEventListener('click',()=>zoomTo(Z.k-.5,null,null,true));
-stage.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTo(Z.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY,false)},{passive:false});
+stage.addEventListener('wheel',e=>{
+ e.preventDefault();
+ if(!e.ctrlKey&&!e.metaKey)return; /* plain mouse wheel: do nothing */
+ zoomTo(Z.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY,false);
+},{passive:false});
 
 /* drag / swipe */
 stage.addEventListener('pointerdown',e=>{
@@ -463,7 +467,7 @@ function cancelIntro(){
 
 }
 
-['pointerdown','touchstart','wheel','keydown'].forEach(ev=>{
+['pointerdown','touchstart','keydown'].forEach(ev=>{
  document.addEventListener(ev,cancelIntro,{
   passive:true,
   once:true
